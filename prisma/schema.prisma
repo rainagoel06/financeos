@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  passwordHash    String
+  currency        String    @default("USD")
+  theme           String    @default("light")
+  avatarColor     String    @default("#1C3A2E")
+  emailVerified   Boolean   @default(false)
+  monthlyIncomeGoal        Float?
+  recurringIncomeAmount    Float?
+  recurringIncomeDay       Int?      @default(1)
+  recurringIncomeDesc      String?   @default("Monthly Salary")
+  recurringIncomeEnabled   Boolean   @default(false)
+  lastIncomeGeneratedMonth String?
+  createdAt                DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  transactions    Transaction[]
+  categories      Category[]
+  budgets         Budget[]
+  goals           Goal[]
+  notifications   Notification[]
+  tokens          VerificationToken[]
+
+  @@map("users")
+}
+
+// Used for email verification and password reset, one-time tokens with expiry
+model VerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  type      String   // "verify_email" | "reset_password"
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("verification_tokens")
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  type      String   // "income" | "expense"
+  color     String   @default("#1C3A2E")
+  icon      String   @default("tag")
+  createdAt DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgets      Budget[]
+
+  @@unique([userId, name, type])
+  @@map("categories")
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  userId      String
+  categoryId  String?
+  type        String   // "income" | "expense"
+  amount      Float
+  description String
+  note        String?
+  date        DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@map("transactions")
+}
+
+model Budget {
+  id         String   @id @default(cuid())
+  userId     String
+  categoryId String
+  limit      Float
+  period     String   @default("monthly") // currently only monthly is supported
+  alertAt    Int      @default(80) // percent threshold that triggers an alert
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryId])
+  @@map("budgets")
+}
+
+model Goal {
+  id            String   @id @default(cuid())
+  userId        String
+  name          String
+  targetAmount  Float
+  savedAmount   Float    @default(0)
+  targetDate    DateTime?
+  color         String   @default("#6E2036")
+  icon          String   @default("target")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("goals")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   // "budget_alert" | "goal" | "insight" | "system"
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@map("notifications")
+}
