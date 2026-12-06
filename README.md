@@ -1,71 +1,96 @@
 # FinanceOS
 
-A full-stack personal finance management app: Next.js 14 (App Router) + TypeScript + Tailwind CSS + Prisma + SQLite. No Clerk, Supabase, or Firebase — auth, database, and email are all self-contained.
+A full-stack personal finance management web application built with **Next.js 14 (App Router)**, **TypeScript**, **Tailwind CSS**, **Prisma**, and **SQLite**. Authentication, database persistence, email workflows, financial analytics, and receipt parsing are all self-contained within a single repository.
 
 ## Features
 
-- Email/password signup & login (bcrypt-hashed passwords, JWT session in an httpOnly cookie)
-- Email verification and forgot/reset password flows (real one-time tokens with expiry)
-- Dashboard: balance, income, expenses, net savings, 6-month cash flow chart, recent activity, budget & goal summaries, insight previews
-- Transactions: full CRUD, categories, type/category/search filters, pagination
-- Budgets: monthly spending limits per category, live progress bars, automatic alert notifications
-- Savings goals: target amount/date, contribute or withdraw, automatic "goal reached" notification
-- Analytics: income vs. expense bar chart, category breakdown donut chart, trend stats
-- AI-style financial insights: a rule-based engine that reads your real transactions/budgets/goals and writes plain-language observations (spending trend, savings rate, top category, budget alerts, goal deadlines) — no external API key required
-- Notifications center with read/unread state
-- Profile & settings: name, currency, monthly income goal, password change, category management, account deletion
+- **Authentication & Account Security**: Email/password signup and login (`bcryptjs` password hashing + `jose` HS256 JWT stored in an `httpOnly` cookie), email verification, and forgot/reset password flows using expiring one-time database tokens (`VerificationToken`).
+- **Public Marketing Pages**: Landing page (`/`), features overview (`/features`), and about page (`/about`) with an interactive dashboard preview.
+- **Dashboard (`/dashboard`)**: Live balance, income, expenses, net savings, 6-month cash flow area chart, recent transactions, budget and goal summaries, rule-based financial insights, and an investment categories feed.
+- **Transactions & AI Receipt Scanning (`/transactions`)**:
+  - Full CRUD for income and expense transactions with category assignment, type/category/search filters, and pagination.
+  - Upload receipt/invoice images (`ReceiptUploadModal`) parsed server-side via **Groq Vision** (`GROQ_API_KEY`) with a local client/server OCR parser fallback (`ocr-engine.ts` + `receipt-parser.ts`).
+- **Financial Planning (`/financial-planning`, `/budgets`, `/goals`)**:
+  - **Monthly Budgets**: Per-category spending limits, live utilization progress bars, and automatic threshold alert notifications.
+  - **Savings Goals**: Target amounts and dates, contribute/withdraw flows, and automatic "Goal reached" notifications.
+- **Analytics (`/analytics`)**: Income vs. expense comparisons, category breakdowns, and multi-month spending/savings trends powered by Recharts.
+- **Rule-Based Insights**: Deterministic engine (`src/lib/insights.ts`) analyzing transactions, budgets, and goals for spending trends, savings rate, top categories, budget alerts, and goal deadlines—no external LLM key required.
+- **Recurring Income**: Configurable recurring monthly salary/income automation (`src/lib/recurring-income.ts`) triggered on authenticated sessions.
+- **Notifications**: In-app notification bell popover in the shell with unread badge count, mark-as-read, and delete actions.
+- **Profile & Settings (`/settings`)**: Profile details, display currency, monthly income goal, recurring income settings, password change, custom category management, and account deletion.
 
-## Getting started
+## Tech Stack
 
-**Requirements:** Node.js 18.18+ (20 LTS recommended) and npm.
+- **Framework**: Next.js 14 (App Router), React 18, TypeScript
+- **Styling & UI**: Tailwind CSS, `lucide-react`, Recharts
+- **Database & ORM**: Prisma 5 + SQLite (`prisma/schema.prisma`)
+- **Auth & Validation**: `jose` (JWT), `bcryptjs`, `zod`
+- **Email & AI (Optional)**: `nodemailer` (SMTP), Groq Vision API (`GROQ_API_KEY`)
+
+## Getting Started
+
+**Prerequisites:** Node.js `18.18+` (Node 20 LTS recommended) and `npm`.
+
+1. **Install dependencies and initialize the database:**
 
 ```bash
 npm install
+cp .env.example .env
 npx prisma generate
 npx prisma db push
+```
+
+2. **Start the development server:**
+
+```bash
 npm run dev
 ```
 
-Visit http://localhost:3000. You'll be redirected to `/signup` to create your first account.
+Visit `http://localhost:3000`. Unauthenticated visits to protected routes redirect to `/login` (and `/signup` lets you create an account).
 
-### Optional: load demo data
+### Optional: Seed Demo Data
 
 ```bash
 npm run db:seed
 ```
 
-This creates a demo account (`demo@financeos.app` / `password123`) preloaded with a few months of transactions, budgets, and goals so you can see every screen populated immediately.
+This creates a verified demo account (`demo@financeos.app` / `password123`) populated with multi-month transactions, budgets, savings goals, and sample notifications.
 
-### Environment variables
+### Environment Variables
 
-Copy `.env.example` to `.env` if it isn't already present (already done in this project). Key variables:
+See `.env.example` for all supported variables:
 
-- `DATABASE_URL` — SQLite file path, defaults to `file:./dev.db`
-- `JWT_SECRET` — replace with a long random string before deploying anywhere real
-- `APP_URL` — used to build verification/reset links, defaults to `http://localhost:3000`
-- `SMTP_*` — optional. If left blank, FinanceOS doesn't fail — it logs the verification/reset email to the server console instead, and the API responses include the link directly in development so the flow is fully testable without an email provider. Fill these in (e.g. with Mailtrap, Resend's SMTP, or your own SMTP provider) to send real emails.
+| Variable | Description | Default |
+| --- | --- | --- |
+| `DATABASE_URL` | SQLite connection string | `"file:./dev.db"` |
+| `JWT_SECRET` | Secret key used to sign session JWTs (replace in production) | — |
+| `APP_URL` | Base URL used for email verification and password reset links | `"http://localhost:3000"` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Optional SMTP settings for real emails; when blank, emails log to the server console | `""` |
+| `GROQ_API_KEY` | Optional Groq API key for AI Vision receipt scanning (`src/lib/groq-vision.ts`); falls back to local parsing if unset | `""` |
 
-### Production build
+### Available Scripts
 
-```bash
-npm run build
-npm start
+- `npm run dev` — Run the Next.js development server
+- `npm run build` — Build the production bundle
+- `npm start` — Start the production server
+- `npm run lint` — Run Next.js ESLint
+- `npm run db:push` — Push Prisma schema changes to SQLite
+- `npm run db:seed` — Seed demo data via `tsx prisma/seed.ts`
+
+## Project Structure
+
+```text
+prisma/
+  schema.prisma            Database models (User, VerificationToken, Category, Transaction, Budget, Goal, Notification)
+  seed.ts                  Demo data seed script
+src/
+  middleware.ts            JWT session guard for protected app routes and auth pages
+  app/
+    page.tsx               Public landing page
+    features/, about/      Public marketing pages
+    (auth)/                Login, signup, forgot/reset password, email verification
+    (app)/                 Authenticated pages: dashboard, transactions, financial-planning, analytics, settings
+    api/                   REST API route handlers (auth, transactions, scan-receipt, budgets, goals, categories, analytics, insights, investments, notifications, profile)
+  components/              AppShell, modals (Transaction, ReceiptUpload, Budget, Goal, Contribute, Confirm), StatCard, UI primitives
+  lib/                     Auth, Prisma client, Zod validators, mailer, insights engine, recurring income, Groq Vision & receipt parsers
 ```
-
-## Project structure
-
-```
-prisma/schema.prisma       Database schema (User, Category, Transaction, Budget, Goal, Notification, VerificationToken)
-prisma/seed.ts             Demo data seed script
-src/lib/                   Auth, mailer, validation (zod), utils, and the insights engine
-src/middleware.ts          Route protection (redirects unauthenticated users away from the app, authenticated users away from auth pages)
-src/app/(auth)/            Login, signup, forgot/reset password, verify email
-src/app/(app)/             Dashboard, transactions, budgets, goals, analytics, insights, notifications, settings
-src/app/api/                All backend routes consumed by the pages above
-src/components/            Shared UI: modals, sidebar shell, form primitives
-```
-
-## Notes
-
-- All amounts are stored as floats in the user's chosen currency; no multi-currency conversion is performed.
-- The "AI insights" are computed entirely from your own data with deterministic rules (no external LLM calls, so there's nothing extra to configure or pay for). If you'd rather wire this up to a real LLM later, `src/lib/insights.ts` is the only file you need to change — swap `generateInsights` for a call to your model of choice, passing it the same transaction/budget/goal data.
